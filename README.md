@@ -97,7 +97,9 @@ Run the workout, calendar, storage and migration tests with Java and the Kotlin 
 ./gradlew :tool:lintRelease :tool:assembleRelease -DlightSdk.unsigned=true -DlightSdk.abiFilters=arm64-v8a
 ```
 
-The release task produces an unsigned APK. Use the signed developer build for sideloading. To check backup behavior on a device, export a sample workout with one checked set, import the ZIP twice and verify that the log contains one copy with the same checkmarks.
+The release task produces an unsigned APK. Use the signed developer build for sideloading. The [0.5.3 build log](https://github.com/ethanrackleff/light-gym/actions/runs/52119265487) shows the release checks for this version. [GitHub Actions](.github/workflows/release-checks.yml) runs them again when the tool metadata or workflow changes on `main`.
+
+To check backup behavior on a device, export a sample workout with one checked set, import the ZIP twice and verify that the log contains one copy with the same checkmarks.
 
 Gym uses Light's controls, typography, keyboard and navigation. The calendar, copy icon and circled checkmarks are custom drawings using the SDK theme and grid. The SDK libraries contribute Android permission declarations, including camera and Internet. Gym does not request camera access at runtime or send your log to a server.
 
