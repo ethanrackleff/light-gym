@@ -1,0 +1,28 @@
+name: Gym release checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tool/lighttool.toml
+      - .github/workflows/release-checks.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Lint and build the unsigned Light Phone III APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon :tool:lintRelease :tool:assembleRelease \
+            -DlightSdk.unsigned=true -DlightSdk.abiFilters=arm64-v8a
+          test -s tool/build/outputs/apk/release/tool-release-unsigned.apk
+          cat tool/build/reports/lint-results-release.txt
