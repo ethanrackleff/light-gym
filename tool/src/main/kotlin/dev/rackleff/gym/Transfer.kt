@@ -35,13 +35,13 @@ object GymTransfers : LightEntryPoint {
             )),
             ClientLeafNode(FileBrowserSpec(
                 label = "Download backup", path = DOWNLOADS,
-                headerText = "Run Create backup first. Download Gym-workouts.zip to your computer. " +
-                    "You can delete the exported copy here without changing your workouts.",
+                headerText = "Run Create backup first. Select only ${WorkoutTransfer.BACKUP_NAME} and download it. " +
+                    "Keep the ZIP as downloaded, even if its name starts with files_.",
             )),
             ClientLeafNode(FileBrowserSpec(
                 label = "Upload backup", path = UPLOADS,
-                headerText = "Upload one Gym ZIP. Then open Restore workouts. " +
-                    "Remove any previous uploads before adding a different backup.",
+                headerText = "Remove previous uploads. Upload one ZIP exactly as downloaded. " +
+                    "Then choose Restore workouts.",
             )),
             ClientLeafNode(JobSpec(
                 label = "Restore workouts", path = RESTORE,
@@ -61,7 +61,7 @@ val exportWorkouts: LightJobHandler = { context, _ ->
                 book.unreadable != 0 -> LightJobResult.Error("Some workouts are unreadable. No new backup was made.")
                 book.workouts.isEmpty() -> LightJobResult.Error("There are no workouts to back up.")
                 else -> {
-                    context.fileShare.writeStream("$DOWNLOADS/Gym-workouts.zip") {
+                    context.fileShare.writeStream("$DOWNLOADS/${WorkoutTransfer.BACKUP_NAME}") {
                         WorkoutArchive.write(book.workouts, it)
                     }
                     LightJobResult.Success(

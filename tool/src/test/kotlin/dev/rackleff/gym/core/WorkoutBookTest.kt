@@ -25,7 +25,7 @@ private fun testUpgradeAndCompletion(dir: File) {
     val damaged = incomplete.replace("BW,,10", "BW,,10,maybe").replace("KG,2.5,8", "KG,2.5,8,true")
     File(dir, "2.workout").writeText(incomplete)
     File(dir, "3.workout").writeText(damaged)
-    File(dir, "4.workout").writeText(legacy.replace("version=1", "version=3"))
+    File(dir, "4.workout").writeText(legacy.replace("version=1", "version=4"))
     val book = WorkoutBook(dir)
     check(book.unreadable == 3)
     val original = book.workouts.single()
@@ -46,6 +46,24 @@ private fun testUpgradeAndCompletion(dir: File) {
     check(WorkoutBook(dir).workouts == listOf(checked, updated))
     check(file.readText().contains("version=2"))
     check(File(dir, "3.workout").readText() == damaged)
+
+    // Adding a duration upgrades only the edited record. Clearing the final
+    // duration leaves an ordinary, backwards-compatible reps-only workout.
+    val timed = exercise.withSet(0, exercise.sets.first().copy(reps = null, durationSeconds = 60))
+    val saved = book.save(updated.withExercise(0, timed))
+    check(file.readText().contains("version=3"))
+    check(WorkoutBook(dir).workouts == listOf(checked, saved))
+    val encoded = file.readText()
+    val hold = "BW,,,true,60"
+    check(hold in encoded)
+    for (invalid in listOf(
+        "BW,,,true,", "BW,,1,true,0", "BW,,,true,6000", "BW,,,true,no", "BW,,,true,+1",
+        "BW,,x,true,30", "BW,,,bad,30", "BW,,10,true", "BW,,10,true,1,2"
+    )) {
+        check(runCatching { WorkoutFile.decode(1, encoded.replace(hold, invalid).toByteArray()) }.isFailure)
+    }
+    book.save(updated)
+    check(file.readText().contains("version=2") && WorkoutBook(dir).workouts == listOf(checked, updated))
 }
 
 private fun testCalendarAfterEdits(dir: File) {

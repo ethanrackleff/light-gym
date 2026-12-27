@@ -106,6 +106,15 @@ internal abstract class DetailScreen(activity: SealedLightActivity, protected va
         private set
 
     override fun onScreenDestroy() { active = false }
+
+    protected fun appendExercise(raw: String, onSaved: () -> Unit) {
+        val name = raw.cleanExerciseName()
+        if (name.isBlank() || !active || model.busy) return
+        val workout = model.current
+        model.save(workout.withExercise(workout.exercises.size, Exercise(name))) {
+            if (active) onSaved()
+        }
+    }
 }
 
 internal class WorkoutScreen(activity: SealedLightActivity, model: GymViewModel) : DetailScreen(activity, model) {
@@ -117,7 +126,10 @@ internal class WorkoutScreen(activity: SealedLightActivity, model: GymViewModel)
     }
 
     private fun date() {
-        navigateTo({ DateEditorScreen(it, model.current.day) }) { model.save(model.current.copy(day = it)) }
+        navigateTo({ DateEditorScreen(it, model) }) { day ->
+            val workout = model.current
+            if (day != workout.day) model.save(workout.copy(day = day))
+        }
     }
 
     private fun note() = edit("Workout note", model.current.note, multiline = true) {
@@ -133,23 +145,12 @@ internal class WorkoutScreen(activity: SealedLightActivity, model: GymViewModel)
     }
 
     private fun addExercise() {
-        fun add(raw: String) {
-            val name = raw.cleanExerciseName()
-            if (name.isBlank() || !active) return
-            val workout = model.current
-            val index = workout.exercises.size
-            model.save(workout.withExercise(index, Exercise(name))) {
-                if (active) exercise(index, firstSet = true)
-            }
-        }
-        fun newName() = edit("New exercise", "", save = ::add)
+        fun firstSet() = exercise(model.current.exercises.lastIndex, firstSet = true)
         val recent = model.workouts.exerciseNames()
-        if (recent.isEmpty()) newName()
-        else navigateTo({ ExercisePicker(it, recent) }) { selection ->
-            when (selection) {
-                ExerciseChoice.New -> newName()
-                is ExerciseChoice.Recent -> add(selection.name)
-            }
+        if (recent.isEmpty()) {
+            edit("New exercise", "") { appendExercise(it, ::firstSet) }
+        } else {
+            navigateTo({ ExercisePicker(it, model, recent) }) { firstSet() }
         }
     }
 
@@ -268,6 +269,7 @@ private class ExerciseScreen(
                     if (editor.editing) {
                         editor.EditRow(
                             position.toLong(), lift.description, label = "set ${position + 1}",
+                            titleLines = 2,
                             remove = { removeSet(position) },
                             duplicate = {
                                 save(item.duplicateSet(position)) { editor.copied(position + 1L) }
@@ -276,6 +278,7 @@ private class ExerciseScreen(
                     } else {
                         Entry(
                             lift.description, checked = lift.completed, checkLabel = "Check set ${position + 1}",
+                            titleLines = 2,
                             toggle = { save(item.withSet(position, lift.copy(completed = !lift.completed))) },
                         ) { editSet(position) }
                     }
@@ -296,23 +299,27 @@ private class ExerciseScreen(
     }
 }
 
-private sealed interface ExerciseChoice {
-    data object New : ExerciseChoice
-    data class Recent(val name: String) : ExerciseChoice
-}
-
-private class ExercisePicker(activity: SealedLightActivity, private val recent: List<String>) :
-    SimpleLightScreen<ExerciseChoice>(activity) {
+private class ExercisePicker(
+    activity: SealedLightActivity,
+    model: GymViewModel,
+    private val recent: List<String>,
+) : DetailScreen(activity, model) {
     private val scroll = ScrollState(0)
+
+    // Keep the picker visible during the write. Light delivers the result synchronously,
+    // so dismissing the picker and opening Set 1 happen within the same frame.
+    private fun select(name: String) = appendExercise(name) { goBack(Unit) }
+
+    private fun newName() = edit("New exercise", "", save = ::select)
 
     @Composable
     override fun Content() {
-        Page("Add exercise", back = { goBack() }, bottom = listOf(
-            LightBarButton.Text("ADD NEW", onClick = { goBack(ExerciseChoice.New) }),
+        Page("Add exercise", model = model, back = { goBack() }, bottom = listOf(
+            LightBarButton.Text("ADD NEW", onClick = ::newName),
         )) {
             Entries(scroll) {
                 recent.forEach { name ->
-                    Entry(name) { goBack(ExerciseChoice.Recent(name)) }
+                    Entry(name) { select(name) }
                 }
             }
         }
@@ -411,10 +418,11 @@ internal fun Entry(
     checked: Boolean? = null,
     checkLabel: String = title,
     toggle: (() -> Unit)? = null,
+    titleLines: Int = 1,
     onClick: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RowLabel(title, detail, Modifier.weight(1f).lightClickable(onClick = onClick))
+        RowLabel(title, detail, Modifier.weight(1f).lightClickable(onClick = onClick), titleLines)
         if (checked != null && toggle != null) CompletionButton(checkLabel, checked, toggle)
     }
 }

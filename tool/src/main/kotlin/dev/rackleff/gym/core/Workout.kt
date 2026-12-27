@@ -5,16 +5,37 @@ import java.time.LocalDate
 
 enum class LoadUnit(val label: String) { LB("lb"), KG("kg"), BW("BW") }
 
+const val MAX_DURATION_SECONDS = 99 * 60 + 59
+
+fun formatDuration(seconds: Int): String {
+    require(seconds in 0..MAX_DURATION_SECONDS)
+    val minutes = (seconds / 60).toString().padStart(2, '0')
+    return "$minutes:${(seconds % 60).toString().padStart(2, '0')}"
+}
+
 // Store the decimal as entered, without floating point rounding or implicit unit conversions.
-data class Lift(val weight: String, val unit: LoadUnit, val reps: Int, val completed: Boolean = false) {
+data class Lift(
+    val weight: String,
+    val unit: LoadUnit,
+    val reps: Int?,
+    val completed: Boolean = false,
+    val durationSeconds: Int? = null,
+) {
     init {
-        require(reps in 1..9999)
+        require(reps != null || durationSeconds != null)
+        require(reps == null || reps in 1..9999)
+        require(durationSeconds == null || durationSeconds in 1..MAX_DURATION_SECONDS)
         if (unit == LoadUnit.BW) require(weight.isEmpty())
         else require(number.matches(weight) && weight.toBigDecimal().signum() > 0)
     }
 
     val load get() = if (unit == LoadUnit.BW) "Bodyweight" else "$weight ${unit.label}"
-    val description get() = "$load × $reps"
+    val target get() = when {
+        durationSeconds == null -> reps.toString()
+        reps == null -> formatDuration(durationSeconds)
+        else -> "$reps (${formatDuration(durationSeconds)})"
+    }
+    val description get() = "$load × $target"
 
     companion object {
         private val number = Regex("[0-9]{1,4}(\\.[0-9]{1,3})?")
@@ -31,7 +52,7 @@ data class Exercise(val name: String, val note: String = "", val sets: List<Lift
     val summary: String get() = buildString {
         sets.forEachIndexed { i, lift ->
             val last = sets.getOrNull(i - 1)
-            if (last?.load == lift.load) append(", ").append(lift.reps)
+            if (last?.load == lift.load) append(", ").append(lift.target)
             else {
                 if (i > 0) append('\n')
                 append(lift.description)

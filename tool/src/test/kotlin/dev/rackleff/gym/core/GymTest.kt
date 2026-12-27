@@ -126,6 +126,43 @@ private fun history() {
     check(listOf(partial, earlier, older).recentExercises(later).first().exercise == press)
 }
 
+private fun timedSets() {
+    check(formatDuration(0) == "00:00" && formatDuration(1) == "00:01")
+    check(formatDuration(59) == "00:59" && formatDuration(60) == "01:00")
+    check(formatDuration(3600) == "60:00" && formatDuration(5999) == "99:59")
+    val plank = checkNotNull(parseLift("", LoadUnit.BW, "", true, 60))
+    val hang = checkNotNull(parseLift(" 12,50 ", LoadUnit.KG, " ", true, 45))
+    val weighted = checkNotNull(parseLift("135", LoadUnit.LB, "8", true, 90))
+    check(plank.description == "Bodyweight × 01:00" && plank.reps == null && plank.completed)
+    check(hang.description == "12.5 kg × 00:45" && hang.reps == null && hang.completed)
+    check(weighted.description == "135 lb × 8 (01:30)")
+    check(parseLift("", LoadUnit.BW, "", false, 1) == plank.copy(completed = false, durationSeconds = 1))
+    check(parseLift("", LoadUnit.BW, "", true, 5999) == plank.copy(durationSeconds = 5999))
+    check(parseLift("135", LoadUnit.LB, "8", weighted.completed, null) == eight)
+    check(parseLift("", LoadUnit.BW, "", true, null) == null)
+    check(parseLift("", LoadUnit.LB, "", true, 60) == null)
+    for (seconds in listOf(-1, 0, 6000, Int.MAX_VALUE)) {
+        check(parseLift("", LoadUnit.BW, "8", true, seconds) == null)
+        check(runCatching { plank.copy(durationSeconds = seconds) }.isFailure)
+    }
+    for (invalid in listOf("0", "-1", "3.5", "10000", "abc")) {
+        check(parseLift("", LoadUnit.BW, invalid, false, 30) == null)
+    }
+    check(runCatching { plank.copy(durationSeconds = null) }.isFailure)
+
+    val holds = Exercise("Hangs", sets = listOf(plank, plank.copy(durationSeconds = 30), hang, weighted, eight))
+    check(holds.summary == "Bodyweight × 01:00, 00:30\n12.5 kg × 00:45\n135 lb × 8 (01:30), 8")
+    val partial = holds.duplicateSet(2)
+    check(partial.sets[3] == hang.copy(completed = false))
+    check(partial.summary == partial.withCompleted(true).summary)
+    val original = Workout(1, day, exercises = listOf(partial))
+    val plan = original.duplicateOn(day.plusDays(1))
+    check(plan.exercises.single() == partial.withCompleted(false))
+    check(original.duplicateExercise(0).exercises.last() == plan.exercises.single())
+    check(listOf(original).recentExercises(plan).single().exercise == holds)
+    check(listOf(plan).dayProgress(plan.day) == DayProgress.PLANNED)
+}
+
 private fun setEntry() {
     check(parseLift(" 135.000 ", LoadUnit.LB, "08 ", true) == eight)
     check(parseLift("62,50", LoadUnit.KG, "5", true) == light)
@@ -151,11 +188,14 @@ fun main() {
     workoutEdits()
     duplicationAndChecks()
     calendar()
+    testWorkoutDatePicker()
     exercisePicker()
     history()
     setEntry()
+    testDurationEntry()
+    timedSets()
     testWorkoutBook()
     testWorkoutArchive()
     testWorkoutTransfer()
-    println("Gym tests passed: workouts, duplication, completion, calendar, picker, history, set entry, storage, backup and restore.")
+    println("Gym tests passed: workouts, duplication, completion, calendar, workout dates, exercise picker, history, set entry, timed sets, storage, backup and restore.")
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,7 +33,9 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
@@ -44,7 +47,8 @@ import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import dev.rackleff.gym.core.DayProgress
-import dev.rackleff.gym.core.dayProgress
+import dev.rackleff.gym.core.Workout
+import dev.rackleff.gym.core.WorkoutMonth
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -97,25 +101,44 @@ internal class CalendarScreen(activity: SealedLightActivity, model: GymViewModel
     @Composable
     override fun Content() {
         Page("", model = model, back = { goBack() }) {
-            val progress = remember(month, model.workouts) {
-                model.workouts.filter { YearMonth.from(it.day) == month }
-                    .groupBy { it.day }
-                    .mapValues { (day, workouts) -> workouts.dayProgress(day) }
-            }
-            MonthGrid(month, progress, ::open)
-            DateBar(month.atDay(1), monthly = true) { month = YearMonth.from(it) }
+            MonthCalendar(month, model.workouts, onMonthChange = { month = it }, onDay = ::open)
+        }
+    }
+}
+
+internal class DateEditorScreen(activity: SealedLightActivity, private val model: GymViewModel) :
+    SimpleLightScreen<LocalDate>(activity) {
+    // Browsing another month must never change the date that SAVE will return.
+    private var selectedDay by mutableStateOf(model.current.day)
+    private var month by mutableStateOf(YearMonth.from(selectedDay))
+
+    @Composable
+    override fun Content() {
+        Page(
+            title = selectedDay.format(dateFormat),
+            model = model,
+            back = { goBack() },
+            bottom = listOf(LightBarButton.Text("SAVE") { goBack(selectedDay) }),
+        ) {
+            MonthCalendar(
+                month, model.workouts, selectedDay,
+                onMonthChange = { month = it },
+                onDay = { selectedDay = it },
+            )
         }
     }
 }
 
 @Composable
-private fun ColumnScope.MonthGrid(
+private fun ColumnScope.MonthCalendar(
     month: YearMonth,
-    progress: Map<LocalDate, DayProgress>,
-    open: (LocalDate) -> Unit,
+    workouts: List<Workout>,
+    selectedDay: LocalDate? = null,
+    onMonthChange: (YearMonth) -> Unit,
+    onDay: (LocalDate) -> Unit,
 ) {
+    val calendar = remember(month, workouts) { WorkoutMonth(month, workouts) }
     val today = LocalDate.now()
-    val offset = month.atDay(1).dayOfWeek.value % 7
     val gutter = 0.9f.gridUnitsAsDp()
     Column(
         Modifier.weight(1f).fillMaxWidth().padding(
@@ -133,18 +156,21 @@ private fun ColumnScope.MonthGrid(
         repeat(6) { week ->
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 repeat(7) { column ->
-                    val number = week * 7 + column + 1 - offset
+                    val day = calendar.dayAt(week, column)
                     val cell = Modifier.weight(1f).fillMaxHeight()
-                    if (number in 1..month.lengthOfMonth()) {
-                        val date = month.atDay(number)
-                        DateCell(date, date == today, progress[date] ?: DayProgress.EMPTY, cell, open)
-                    } else {
+                    if (day == null) {
                         Spacer(cell)
+                    } else {
+                        DateCell(
+                            day, day == today, calendar.progressOn(day), cell,
+                            selectedDay = selectedDay, onDay = onDay,
+                        )
                     }
                 }
             }
         }
     }
+    DateBar(month.atDay(1), monthly = true) { onMonthChange(YearMonth.from(it)) }
 }
 
 @Composable
@@ -153,7 +179,8 @@ private fun DateCell(
     today: Boolean,
     progress: DayProgress,
     modifier: Modifier,
-    open: (LocalDate) -> Unit,
+    selectedDay: LocalDate?,
+    onDay: (LocalDate) -> Unit,
 ) {
     val colors = LightThemeTokens.colors
     val status = when (progress) {
@@ -162,11 +189,22 @@ private fun DateCell(
         DayProgress.COMPLETE -> "all workouts complete"
     }
     Box(
-        modifier.lightClickable(role = Role.Button) { open(date) }
-            .clearAndSetSemantics { contentDescription = "${date.format(dateFormat)}, $status" },
+        modifier.lightClickable(role = Role.Button) { onDay(date) }
+            .clearAndSetSemantics {
+                contentDescription = "${date.format(dateFormat)}, $status"
+                if (selectedDay != null) selected = date == selectedDay
+            },
         contentAlignment = Alignment.Center,
     ) {
-        val square = Modifier.size(2.84f.gridUnitsAsDp())
+        // The picker shares its height with SAVE. Keep full-cell taps and separate the six rows.
+        val square = Modifier.size((if (selectedDay == null) 2.84f else 2.28f).gridUnitsAsDp())
+        if (date == selectedDay) {
+            // Mark the choice independently of today's underline and workout progress.
+            val dot = Modifier.size(0.32f.gridUnitsAsDp()).background(colors.content, CircleShape)
+            val inset = Modifier.padding(horizontal = 0.16f.gridUnitsAsDp())
+            Spacer(Modifier.align(Alignment.CenterStart).then(inset).then(dot))
+            Spacer(Modifier.align(Alignment.CenterEnd).then(inset).then(dot))
+        }
         Box(
             modifier = when (progress) {
                 DayProgress.EMPTY -> square

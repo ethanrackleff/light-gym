@@ -69,6 +69,7 @@ internal class RowEditor {
         label: String,
         remove: () -> Unit,
         duplicate: () -> Unit,
+        titleLines: Int = 1,
     ) {
         val requester = remember { BringIntoViewRequester() }
         if (reveal == rowKey) {
@@ -88,7 +89,7 @@ internal class RowEditor {
             ) {
                 LightIcon(LightIcons.DELETE, contentDescription = "Delete $label")
             }
-            RowLabel(title, detail, Modifier.weight(1f))
+            RowLabel(title, detail, Modifier.weight(1f), titleLines)
             Box(
                 Modifier.size(3.5f.gridUnitsAsDp()).semantics { contentDescription = "Copy $label" }
                     .lightClickable(role = Role.Button, onClick = duplicate),
@@ -101,9 +102,9 @@ internal class RowEditor {
 }
 
 @Composable
-internal fun RowLabel(title: String, detail: String, modifier: Modifier) {
+internal fun RowLabel(title: String, detail: String, modifier: Modifier, titleLines: Int = 1) {
     Column(modifier.padding(vertical = 0.75f.gridUnitsAsDp())) {
-        LightText(title, LightTextVariant.Copy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LightText(title, LightTextVariant.Copy, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
         if (detail.isNotBlank()) LightText(detail, LightTextVariant.Detail)
     }
 }
